@@ -145,6 +145,9 @@ impl AcmeRenewalWorkflow {
 
         // Try to load existing credentials
         let account = if self.config.credentials_path.exists() {
+            // A key file left readable by others (an older version used the default mode)
+            // is tightened before it is read.
+            restrict_to_owner(&self.config.credentials_path).await;
             let creds_json = tokio::fs::read_to_string(&self.config.credentials_path)
                 .await
                 .map_err(|e| AcmeError::AccountError(format!("failed to read credentials: {e}")))?;
@@ -174,13 +177,8 @@ impl AcmeRenewalWorkflow {
             let creds_json = serde_json::to_string_pretty(&credentials)
                 .map_err(|e| AcmeError::AccountError(format!("failed to serialize creds: {e}")))?;
 
-            if let Some(parent) = self.config.credentials_path.parent() {
-                tokio::fs::create_dir_all(parent).await.map_err(|e| {
-                    AcmeError::AccountError(format!("failed to create credentials dir: {e}"))
-                })?;
-            }
-
-            tokio::fs::write(&self.config.credentials_path, creds_json)
+            // The credentials hold the account's private key: owner-only, always.
+            write_private_file(&self.config.credentials_path, creds_json.as_bytes())
                 .await
                 .map_err(|e| {
                     AcmeError::AccountError(format!("failed to write credentials: {e}"))
@@ -673,6 +671,70 @@ mod hex {
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Private file helpers
+// ---------------------------------------------------------------------------
+
+/// Writes `contents` to `path` so that only the owner can read it, creating missing parent
+/// directories with owner-only access too. The file is created with the restrictive mode
+/// from the start, so the secret is never briefly world-readable. An existing file is
+/// replaced, and its mode is set to owner-only as well.
+pub(crate) async fn write_private_file(
+    path: &std::path::Path,
+    contents: &[u8],
+) -> std::io::Result<()> {
+    use tokio::io::AsyncWriteExt;
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            let mut builder = tokio::fs::DirBuilder::new();
+            builder.recursive(true);
+            #[cfg(unix)]
+            builder.mode(0o700);
+            builder.create(parent).await?;
+        }
+    }
+
+    let mut options = tokio::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(path).await?;
+    // `mode` applies only when the file is created; fix up a pre-existing file as well.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .await?;
+    }
+    file.write_all(contents).await?;
+    file.flush().await?;
+    Ok(())
+}
+
+/// Removes group and other access from an existing credentials file, logging when it had to.
+/// Failure is not fatal: the file may be on a read-only mount that is already protected.
+pub(crate) async fn restrict_to_owner(path: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = tokio::fs::metadata(path).await {
+            let mode = meta.permissions().mode() & 0o777;
+            if mode & 0o077 != 0 {
+                tracing::warn!(
+                    path = %path.display(),
+                    mode = format!("{mode:o}"),
+                    "ACME credentials file was readable by other users; restricting to owner only"
+                );
+                let _ =
+                    tokio::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).await;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -821,5 +883,59 @@ mod tests {
             }
             other => panic!("expected RetriesExhausted, got: {other:?}"),
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod private_file_tests {
+    use super::{restrict_to_owner, write_private_file};
+    use std::os::unix::fs::PermissionsExt;
+
+    fn mode(path: &std::path::Path) -> u32 {
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[tokio::test]
+    async fn new_file_is_owner_only_and_missing_directories_are_private() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a/b/acme-credentials.json");
+        write_private_file(&path, b"{\"key\":\"x\"}").await.unwrap();
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(path.parent().unwrap()), 0o700);
+        assert_eq!(mode(path.parent().unwrap().parent().unwrap()), 0o700);
+        assert_eq!(std::fs::read(&path).unwrap(), b"{\"key\":\"x\"}");
+    }
+
+    #[tokio::test]
+    async fn an_existing_world_readable_file_is_replaced_and_tightened() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("creds.json");
+        std::fs::write(&path, "old-longer-content-than-new").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_private_file(&path, b"new").await.unwrap();
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(std::fs::read(&path).unwrap(), b"new"); // truncated, not appended
+    }
+
+    #[tokio::test]
+    async fn restrict_to_owner_tightens_loose_files_and_leaves_tight_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let loose = dir.path().join("loose.json");
+        std::fs::write(&loose, "x").unwrap();
+        std::fs::set_permissions(&loose, std::fs::Permissions::from_mode(0o664)).unwrap();
+        restrict_to_owner(&loose).await;
+        assert_eq!(mode(&loose), 0o600);
+
+        let tight = dir.path().join("tight.json");
+        std::fs::write(&tight, "x").unwrap();
+        std::fs::set_permissions(&tight, std::fs::Permissions::from_mode(0o400)).unwrap();
+        restrict_to_owner(&tight).await;
+        assert_eq!(mode(&tight), 0o400); // already owner-only: untouched
+    }
+
+    #[tokio::test]
+    async fn restrict_to_owner_ignores_a_missing_file() {
+        let dir = tempfile::tempdir().unwrap();
+        restrict_to_owner(&dir.path().join("nope.json")).await; // must not panic
     }
 }

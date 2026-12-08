@@ -7,6 +7,8 @@ metadata:
     {{- include "tlapix.labels" . | nindent 4 }}
 data:
   tlapix.toml: |
+    health_bind = "0.0.0.0:{{ .Values.health.port }}"
+
     [collector]
     interfaces = {{ .Values.agent.interfaces | toJson }}
     ring_buffer_size_mb = {{ .Values.agent.ringBufferSizeMb }}

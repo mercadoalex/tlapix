@@ -188,7 +188,7 @@ impl InventoryManager {
             InventorySource::Api {
                 endpoint,
                 auth_token,
-            } => match self.import_from_api(endpoint, auth_token).await {
+            } => match self.import_from_api(endpoint, auth_token.expose()).await {
                 Ok(entries) => entries,
                 Err(e) => {
                     tracing::error!(

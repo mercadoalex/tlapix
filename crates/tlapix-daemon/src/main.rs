@@ -8,6 +8,7 @@
 //! - Handles graceful shutdown on SIGTERM/SIGINT
 
 pub mod export;
+pub mod health;
 pub mod metrics;
 pub mod prometheus;
 pub mod statsd;
@@ -150,6 +151,16 @@ async fn main() -> Result<()> {
 /// 8. Wait for shutdown signal
 async fn run_daemon(config: TlapixConfig, cancel_token: CancellationToken) -> Result<()> {
     // -----------------------------------------------------------------------
+    // Step 0: Health endpoint for Kubernetes probes. Started first so liveness
+    // passes while the other services start; readiness is set once they are up.
+    // -----------------------------------------------------------------------
+    let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let _health_handle =
+        health::start_health_server(config.health_bind, ready.clone(), cancel_token.clone())
+            .await
+            .context("Failed to start the health endpoint")?;
+
+    // -----------------------------------------------------------------------
     // Step 1: Validate eBPF program integrity (Linux only)
     // -----------------------------------------------------------------------
     #[cfg(target_os = "linux")]
@@ -235,12 +246,15 @@ async fn run_daemon(config: TlapixConfig, cancel_token: CancellationToken) -> Re
     // -----------------------------------------------------------------------
     // Step 8: Wait for shutdown signal
     // -----------------------------------------------------------------------
+    ready.store(true, std::sync::atomic::Ordering::SeqCst);
     info!("All services started — Tlapix is operational");
     info!("Press Ctrl+C or send SIGTERM to initiate graceful shutdown");
 
     wait_for_shutdown(cancel_token.clone()).await;
 
     info!("Shutdown signal received, cancelling all services...");
+    // Stop receiving traffic before services stop.
+    ready.store(false, std::sync::atomic::Ordering::SeqCst);
     cancel_token.cancel();
 
     // Give services a moment to clean up
