@@ -96,7 +96,7 @@ impl MetricsService {
             let mut metadata = tonic::metadata::MetadataMap::new();
             metadata.insert(
                 "authorization",
-                format!("Bearer {}", token)
+                format!("Bearer {}", token.expose())
                     .parse()
                     .map_err(|e| anyhow::anyhow!("Invalid auth token header value: {}", e))?,
             );

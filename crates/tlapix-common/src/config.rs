@@ -3,10 +3,45 @@
 //! These types are deserialized from TOML/YAML configuration files and
 //! control the behavior of all system components.
 
+use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
+
+/// A credential read from configuration (an API token, for example).
+///
+/// It reads from TOML or JSON as a plain string, but never prints its value:
+/// `Debug` and `Serialize` both write `[redacted]`, so logging a config struct with
+/// `{:?}` or dumping it to JSON cannot leak the token. Call [`Secret::expose`] at the one
+/// place the value is actually needed.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    /// Wraps a credential.
+    pub fn new(value: impl Into<String>) -> Self {
+        Secret(value.into())
+    }
+
+    /// The credential itself. Do not log it.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret([redacted])")
+    }
+}
+
+impl Serialize for Secret {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str("[redacted]")
+    }
+}
 
 /// Top-level configuration for the Tlapix daemon.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -21,6 +56,10 @@ pub struct TlapixConfig {
     pub observability: ObservabilityConfig,
     /// Optional built-in web UI configuration
     pub web_ui: Option<WebUiConfig>,
+    /// Address of the health endpoint (`/healthz` and `/readyz`) used by Kubernetes probes.
+    /// It answers only "ok" and exposes nothing else. Default: `0.0.0.0:9091`.
+    #[serde(default = "default_health_bind")]
+    pub health_bind: SocketAddr,
 }
 
 /// Configuration for the eBPF Collector layer.
@@ -70,7 +109,7 @@ pub enum InventorySource {
     /// API-based inventory with authentication
     Api {
         endpoint: String,
-        auth_token: String,
+        auth_token: Secret,
     },
 }
 
@@ -132,7 +171,7 @@ pub struct ObservabilityConfig {
     /// OTLP exporter endpoint URL (e.g., "http://localhost:4317")
     pub otlp_endpoint: Option<String>,
     /// Authentication token for the OTLP endpoint
-    pub otlp_auth_token: Option<String>,
+    pub otlp_auth_token: Option<Secret>,
     /// Interval in seconds between OTLP metric exports (default: 60)
     #[serde(default = "default_otlp_export_interval_secs")]
     pub otlp_export_interval_secs: u64,
@@ -222,4 +261,84 @@ fn default_otlp_export_interval_secs() -> u64 {
 
 fn default_audit_retention_days() -> u32 {
     90
+}
+
+fn default_health_bind() -> SocketAddr {
+    SocketAddr::from(([0, 0, 0, 0], 9091))
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::*;
+
+    const FILE_INVENTORY: &str = "type = \"file\"\npath = \"/i.json\"";
+
+    /// A complete minimal configuration. `inventory` fills [analyzer.inventory_source];
+    /// `observability` is appended under [observability]; `top` goes before all tables.
+    fn config_toml(top: &str, inventory: &str, observability: &str) -> String {
+        format!(
+            "{top}\n[collector]\ninterfaces = [\"eth0\"]\n\n[analyzer]\nai_model_path = \"/m.onnx\"\n\n[analyzer.inventory_source]\n{inventory}\n\n[executor]\n\n[observability]\n{observability}\n"
+        )
+    }
+
+    #[test]
+    fn debug_never_shows_the_value() {
+        let s = Secret::new("super-secret-value");
+        assert!(!format!("{s:?}").contains("super-secret-value"));
+        assert!(format!("{s:?}").contains("redacted"));
+    }
+
+    #[test]
+    fn serialize_never_writes_the_value() {
+        let s = Secret::new("super-secret-value");
+        assert_eq!(serde_json::to_string(&s).unwrap(), "\"[redacted]\"");
+    }
+
+    #[test]
+    fn deserializes_from_a_plain_string_and_exposes_it() {
+        let src = config_toml("", FILE_INVENTORY, "otlp_auth_token = \"tok-123\"");
+        let cfg: TlapixConfig = toml::from_str(&src).unwrap();
+        assert_eq!(
+            cfg.observability.otlp_auth_token.as_ref().unwrap().expose(),
+            "tok-123"
+        );
+    }
+
+    #[test]
+    fn a_whole_config_never_prints_its_tokens() {
+        let inventory =
+            "type = \"api\"\nendpoint = \"https://inv.example\"\nauth_token = \"inv-456\"";
+        let src = config_toml("", inventory, "otlp_auth_token = \"tok-123\"");
+        let cfg: TlapixConfig = toml::from_str(&src).unwrap();
+
+        // The values are really loaded (not silently dropped)...
+        match &cfg.analyzer.inventory_source {
+            InventorySource::Api { auth_token, .. } => assert_eq!(auth_token.expose(), "inv-456"),
+            other => panic!("expected the api source, got {other:?}"),
+        }
+        // ...but neither Debug nor Serialize output contains them.
+        let dumped = format!("{cfg:?}");
+        assert!(
+            !dumped.contains("tok-123") && !dumped.contains("inv-456"),
+            "{dumped}"
+        );
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(
+            !json.contains("tok-123") && !json.contains("inv-456"),
+            "{json}"
+        );
+    }
+
+    #[test]
+    fn health_bind_defaults_and_can_be_overridden() {
+        let cfg: TlapixConfig = toml::from_str(&config_toml("", FILE_INVENTORY, "")).unwrap();
+        assert_eq!(cfg.health_bind, SocketAddr::from(([0, 0, 0, 0], 9091)));
+        let cfg: TlapixConfig = toml::from_str(&config_toml(
+            "health_bind = \"127.0.0.1:9999\"",
+            FILE_INVENTORY,
+            "",
+        ))
+        .unwrap();
+        assert_eq!(cfg.health_bind.port(), 9999);
+    }
 }

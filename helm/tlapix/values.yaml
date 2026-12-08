@@ -189,6 +189,18 @@ webhooks: []
 rbac:
   # Create ClusterRole and ClusterRoleBinding
   create: true
+  # Namespaces whose Secrets Tlapix may read (for certificate inventory). Empty by default:
+  # Tlapix has no cluster-wide access to Secrets. Each listed namespace gets a namespaced Role.
+  secretsReadNamespaces: []
+  # Mount a service account token into the pods. Tlapix does not call the Kubernetes API yet,
+  # so this is off. Set it to true once a feature needs the API.
+  automountServiceAccountToken: false
+
+# ---------------------------------------------------------------------------
+# Health endpoint (/healthz, /readyz) used by the liveness and readiness probes
+# ---------------------------------------------------------------------------
+health:
+  port: 9091
 
 # ---------------------------------------------------------------------------
 # Service Account

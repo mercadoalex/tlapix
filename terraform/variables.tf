@@ -37,15 +37,23 @@ variable "public_subnet_cidr" {
 }
 
 variable "allowed_ssh_cidrs" {
-  description = "CIDR blocks allowed to SSH into the instance"
+  description = "CIDR blocks allowed to SSH into the instance (for example [\"203.0.113.7/32\"]). Required: there is no default, and open-to-the-world ranges are rejected."
   type        = list(string)
-  default     = ["0.0.0.0/0"] # Restrict this to your IP in production
+
+  validation {
+    condition     = length(var.allowed_ssh_cidrs) > 0 && !contains(var.allowed_ssh_cidrs, "0.0.0.0/0") && !contains(var.allowed_ssh_cidrs, "::/0")
+    error_message = "allowed_ssh_cidrs must list at least one CIDR and must not include 0.0.0.0/0 or ::/0."
+  }
 }
 
 variable "allowed_web_cidrs" {
-  description = "CIDR blocks allowed to access the Web UI and Prometheus"
+  description = "CIDR blocks allowed to access the Web UI, Prometheus and Pebble. Required: there is no default, and open-to-the-world ranges are rejected."
   type        = list(string)
-  default     = ["0.0.0.0/0"] # Restrict this to your IP in production
+
+  validation {
+    condition     = length(var.allowed_web_cidrs) > 0 && !contains(var.allowed_web_cidrs, "0.0.0.0/0") && !contains(var.allowed_web_cidrs, "::/0")
+    error_message = "allowed_web_cidrs must list at least one CIDR and must not include 0.0.0.0/0 or ::/0."
+  }
 }
 
 # -----------------------------------------------------------------------------

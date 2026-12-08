@@ -1,4 +1,11 @@
 {{- if .Values.rbac.create }}
+{{- /*
+Cluster-wide permissions are limited to reading cert-manager resources. Secrets are NOT
+readable cluster-wide: a compromised pod would otherwise expose every secret in the
+cluster, including service account tokens and TLS private keys. If certificate inventory
+from Kubernetes Secrets is needed, list the namespaces in rbac.secretsReadNamespaces.
+Tlapix needs tls.crt only, but Kubernetes RBAC cannot grant part of a Secret.
+*/ -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -6,18 +13,10 @@ metadata:
   labels:
     {{- include "tlapix.labels" . | nindent 4 }}
 rules:
-  # Read TLS secrets for certificate inventory
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
   # Read cert-manager resources for renewal tracking
   - apiGroups: ["cert-manager.io"]
     resources: ["certificates", "certificaterequests", "issuers", "clusterissuers"]
     verbs: ["get", "list", "watch"]
-  # Read nodes for DaemonSet scheduling info
-  - apiGroups: [""]
-    resources: ["nodes"]
-    verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -33,4 +32,34 @@ subjects:
   - kind: ServiceAccount
     name: {{ include "tlapix.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
+{{- range .Values.rbac.secretsReadNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tlapix.fullname" $ }}-secrets-reader
+  namespace: {{ . }}
+  labels:
+    {{- include "tlapix.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tlapix.fullname" $ }}-secrets-reader
+  namespace: {{ . }}
+  labels:
+    {{- include "tlapix.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tlapix.fullname" $ }}-secrets-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tlapix.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- end }}

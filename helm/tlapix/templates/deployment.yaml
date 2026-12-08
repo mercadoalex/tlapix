@@ -23,6 +23,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "tlapix.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.rbac.automountServiceAccountToken }}
       {{- with .Values.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -34,9 +35,19 @@ spec:
           args:
             - --config
             - /etc/tlapix/tlapix.toml
-            - --mode
-            - central
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+            capabilities:
+              drop:
+                - ALL
           ports:
+            - name: health
+              containerPort: {{ .Values.health.port }}
+              protocol: TCP
             {{- if .Values.webUi.enabled }}
             - name: web-ui
               containerPort: {{ .Values.webUi.port }}
@@ -55,16 +66,18 @@ spec:
               readOnly: true
             - name: data
               mountPath: /var/lib/tlapix
+            - name: tmp
+              mountPath: /tmp
           livenessProbe:
             httpGet:
               path: /healthz
-              port: {{ .Values.webUi.port }}
+              port: health
             initialDelaySeconds: 10
             periodSeconds: 30
           readinessProbe:
             httpGet:
               path: /readyz
-              port: {{ .Values.webUi.port }}
+              port: health
             initialDelaySeconds: 5
             periodSeconds: 10
       volumes:
@@ -72,6 +85,8 @@ spec:
           configMap:
             name: {{ include "tlapix.fullname" . }}-config
         - name: data
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
       {{- with .Values.central.nodeSelector }}
       nodeSelector:

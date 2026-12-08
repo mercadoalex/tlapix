@@ -147,13 +147,9 @@ impl RenewalPredictor {
 
                 // If we're past the typical renewal window and there have been
                 // no failures, assume renewal activity is happening
-                if days_until_expiry > 0
+                days_until_expiry > 0
                     && (days_until_expiry as f64) < avg_renewal_day
                     && h.past_failures == 0
-                {
-                    return true;
-                }
-                false
             }
             None => false,
         }
