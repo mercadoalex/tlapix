@@ -118,5 +118,16 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v4
 
+      # Auth is mandatory, so the chart refuses to render without tokens. Throwaway CI values.
       - name: Lint Helm chart
-        run: helm lint helm/tlapix
+        run: |
+          helm lint helm/tlapix --strict \
+            --set 'auth.tokens[0].id=ci-ui,auth.tokens[0].role=ui,auth.tokens[0].token=0123456789abcdef0123456789abcdef' \
+            --set 'auth.tokens[1].id=ci-metrics,auth.tokens[1].role=metrics,auth.tokens[1].token=fedcba9876543210fedcba9876543210'
+
+      - name: Chart refuses to render without tokens
+        run: |
+          if helm template t helm/tlapix >/dev/null 2>err.txt; then
+            echo "expected helm template to fail without auth tokens"; exit 1
+          fi
+          grep -q "Authentication is required" err.txt
