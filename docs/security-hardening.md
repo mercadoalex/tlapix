@@ -41,6 +41,8 @@ The web UI (`[web_ui]`) and the Prometheus endpoint (`prometheus_bind`) require 
 
 Web UI content: every dynamic value is HTML-escaped (certificate subjects and issuers come from the network). htmx 1.9.12 is embedded in the binary and served from `/static/htmx.min.js` with a Subresource Integrity hash, so no third-party script loads. Responses carry `Content-Security-Policy` (`default-src 'none'`, scripts, styles and connections from `'self'` only, no inline script or style), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 
+For the threat model, token rotation and the Helm chart (token Secrets, ServiceMonitor, Ingress), see [Security](security.md).
+
 ## Secrets in configuration
 
 Tokens (`analyzer.inventory_source.auth_token`, `observability.otlp_auth_token`) are a `Secret` type. They load from TOML as plain strings, but `Debug` and `Serialize` print `[redacted]`, so logging or dumping a config cannot leak them.

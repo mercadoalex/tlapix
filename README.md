@@ -216,7 +216,7 @@ bind = "0.0.0.0:8080"
 tokens_file = "/etc/tlapix/tokens.json"
 ```
 
-`/metrics` and the web UI require a bearer token (see [Security Hardening](docs/security-hardening.md#web-ui-and-metrics-authentication)); the daemon refuses to start without one.
+`/metrics` and the web UI require a bearer token (see [Security Hardening](docs/security-hardening.md#web-ui-and-metrics-authentication)); the daemon refuses to start without one. See [Security](docs/security.md) for the threat model, token rotation and Helm setup.
 
 ---
 
