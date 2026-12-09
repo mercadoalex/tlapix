@@ -17,4 +17,4 @@ description = "Fake secret-screen inputs from the Go reference table (not creden
 condition = "AND"
 paths = ['''crates/tlapix-common/tests/testdata/go_screen_reference\.json$''']
 regexTarget = "match"
-regexes = ['''(-----BEGIN RSA PRIVATE KEY-----|AKIAABCDEFGHIJKLMNOP|glpat-abcdefghijklmnopqrstu)''']
+regexes = ['''(-----BEGIN RSA PRIVATE KEY-----|AKIAABCDEFGHIJKLMNOP|glpat-abcdefghijklmnopqrst)''']

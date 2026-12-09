@@ -16,6 +16,7 @@ Labels: 🟢 measured, 🟡 built (code and tests, not run end to end), ⚪ plan
 | Mapping of tlapix output (`ExportEvent`, `WebhookEvent`, near expiry, shadow risk) | 🟡 built | Unit tests, golden JSON. Only action events are wired into `ExportService::record_event`. |
 | `dryrun` and `http` emitters | 🟡 built | Tested with local mock servers (wiremock) on loopback. |
 | Sending to a real receiver | ⚪ planned | The gateway ingest endpoint and channel authentication arrive with F3 (F3.8). |
+| Proxy environment | 🟡 built | The HTTP emitter ignores `HTTP_PROXY` and similar variables, so the bearer token is never sent to a proxy. Covered by a test. |
 | Near expiry and shadow risk events from the analyzer | ⚪ planned | The mapper functions exist (`map_near_expiry`, `map_shadow_risk`), no analyzer code calls them yet. |
 
 Nothing is wired end to end. Every event is `trust_level: unauthenticated`: the receiver
@@ -77,6 +78,15 @@ has four levels, `Severity` and `RiskLevel`, 0 to 3):
 - Limits (same as titanops): 16 evidence items, 16 attributes per item, summary 1024 bytes
   (cut at a UTF-8 boundary), attribute value 512 bytes, 64 KiB protobuf size. Control and
   format characters are stripped from free text.
+- Summary text: the `reasoning` is kept as the summary on purpose, because it is the only
+  human-readable explanation a receiver sees. It is analyzer generated, stripped of control
+  and format characters, cut, and screened for secrets. If the screen rejects it, the event is
+  dropped and counted (`dropped_rejected`), never sent. Reasoning that contains tenant text
+  is therefore a known residual risk, accepted while the channel is off by default and
+  unauthenticated receivers do not exist yet (⚪ F3).
+- Known divergence from Go: `parse_cloud_event` does not reject duplicate keys inside
+  `labels` and `attributes` (last wins). Emission is unaffected. Do not use the parser on
+  untrusted input until this is closed.
 - Free text can hold secrets. After sanitizing, the event is checked with the titanops
   secret screens. If a screen still rejects it, the event is dropped, counted, and only the
   field and code are logged.

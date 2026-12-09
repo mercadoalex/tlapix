@@ -15,7 +15,7 @@
 //! | `TITANOPS_EVENTS_FILE`        | `dryrun` only, optional. One JSON line per event      |
 //!
 //! The HTTP emitter reads the token file at send time (rotation works), sends nothing
-//! without a readable, non-empty, control-character-free token, follows no redirect, has a
+//! without a readable, non-empty, control-character-free token, follows no redirect, ignores proxy environment variables, has a
 //! 5 s timeout, bounds request and response, and never puts the token or the URL in an error.
 
 use std::future::Future;
@@ -224,6 +224,7 @@ impl HttpEmitter {
             return Err(ConfigError::BadUrl);
         }
         let client = reqwest::Client::builder()
+            .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(timeout)
             .build()
@@ -737,6 +738,35 @@ mod tests {
         let em = HttpEmitter::new(&server.uri(), p).unwrap();
         assert_eq!(em.emit(&event()).await.unwrap_err(), EmitError::Status(307));
         assert!(target.received_requests().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn proxy_environment_is_ignored() {
+        let proxy = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&proxy)
+            .await;
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(header(
+                "authorization",
+                format!("Bearer {SECRET_TOKEN}").as_str(),
+            ))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let (_d, p) = token_file(SECRET_TOKEN);
+        // reqwest reads the proxy variables when the client is built, so the window is short.
+        std::env::set_var("HTTP_PROXY", proxy.uri());
+        std::env::set_var("http_proxy", proxy.uri());
+        let em = HttpEmitter::new(&server.uri(), p);
+        std::env::remove_var("HTTP_PROXY");
+        std::env::remove_var("http_proxy");
+        em.unwrap().emit(&event()).await.unwrap();
+        assert!(proxy.received_requests().await.unwrap().is_empty());
     }
 
     #[tokio::test]
