@@ -1,0 +1,21 @@
+# Expiring vulnerability exceptions, enforced by scripts/vuln_gate.py.
+#
+# Rules
+#   - One entry per finding id and tool. No wildcards, no blanket ignores.
+#   - Required fields: id, tool, reason, owner, expires (YYYY-MM-DD, at most 90 days ahead).
+#   - Once `expires` passes, the supply-chain workflow fails until the finding is fixed
+#     or the entry is renewed in a pull request with a new reason.
+#   - Delete the entry as soon as the fix lands.
+#   - tool is one of: govulncheck, npm-audit, cargo-audit, ids.
+exceptions:
+  # libsqlite3-sys 0.28.0 bundles SQLite older than 3.54.0 (rusqlite 0.31 with the `bundled` feature,
+  # used by tlapix-analyzer, tlapix-collector, tlapix-common and tlapix-executor). The fix is
+  # libsqlite3-sys >= 0.39.0, which ships with rusqlite 0.41 (ten minor versions ahead, needs Rust 1.89).
+  # The flaw lets a crafted database plus -wal file return stale process memory when a local user opens
+  # both files. It is a local vector and the daemon opens only its own database. The bump touches the
+  # storage layer in four crates and has its own review, so it is tracked separately from F1.12.
+  - id: RUSTSEC-2026-0459
+    tool: cargo-audit
+    reason: "libsqlite3-sys 0.28.0 via rusqlite 0.31 (bundled SQLite < 3.54.0). Fix needs rusqlite 0.41. Local attack vector only. Tracked in F1.12 follow-up"
+    owner: "@mercadoalex"
+    expires: 2027-02-28

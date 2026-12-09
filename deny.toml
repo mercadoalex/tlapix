@@ -1,0 +1,48 @@
+# cargo-deny policy (F1.12). Run: cargo deny --all-features check licenses bans sources
+# Vulnerabilities are NOT checked here: cargo audit + scripts/vuln_gate.py own that, with expiring exceptions
+# in .github/security-exceptions.yml. See docs/supply-chain-security.md.
+
+[graph]
+# Both lockfiles are checked, in separate runs (see .github/workflows/supply-chain.yml).
+all-features = true
+
+[licenses]
+confidence-threshold = 0.93
+# Permissive licenses only. Copyleft (GPL, AGPL, LGPL, MPL, EUPL...) is rejected for userspace code.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0", # webpki-roots, webpki-root-certs: Mozilla root certificate data, permissive
+]
+
+# Workspace crates marked publish = false and without a license field are not flagged.
+# tlapix-ebpf is in this case: its manifest declares no license yet (see the exception below).
+[licenses.private]
+ignore = true
+
+# Scoped exception: the kernel-side eBPF program must be GPL-compatible to use GPL-only BPF helpers.
+# It is excluded from the userspace workspace, built for bpfel-unknown-none, and loaded into the kernel
+# rather than linked into the tlapix binary. Only this crate may use GPL-2.0 licenses, so a GPL
+# dependency in userspace still fails. cargo-deny reports this entry as "not encountered" until
+# crates/tlapix-ebpf/Cargo.toml declares a license or a dependency needs it. That warning is expected.
+[[licenses.exceptions]]
+crate = "tlapix-ebpf"
+allow = ["GPL-2.0-only", "GPL-2.0-or-later", "Apache-2.0", "MIT"]
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true # path dependencies between workspace crates
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

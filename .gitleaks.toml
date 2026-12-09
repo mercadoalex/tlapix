@@ -1,0 +1,13 @@
+# gitleaks configuration. Extends the default ruleset. Add an allowlist entry only for a known test
+# vector, naming the file AND the exact value (condition = "AND"), never a directory or a generic pattern.
+title = "tlapix gitleaks config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throwaway Helm auth tokens in the chart lint step of ci.yml (fixed test values, not credentials)"
+condition = "AND"
+paths = ['''\.github/workflows/ci\.yml$''']
+regexTarget = "match"
+regexes = ['''(0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210)''']
