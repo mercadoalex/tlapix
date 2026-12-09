@@ -360,7 +360,7 @@ RUST_LOG=debug cargo run --bin tlapix -- --config config/tlapix.toml
 
 ## License
 
-MIT
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 ---
 
