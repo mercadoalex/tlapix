@@ -79,7 +79,17 @@ data:
     {{- end }}
     audit_retention_days = {{ .Values.observability.auditRetentionDays }}
 
+    {{- $authSource := include "tlapix.authSource" . }}
     {{- if .Values.webUi.enabled }}
+
     [web_ui]
     bind = "0.0.0.0:{{ .Values.webUi.port }}"
+
+    [web_ui.auth]
+    tokens_file = "/etc/tlapix-auth/tokens.json"
+    {{- end }}
+    {{- if .Values.observability.prometheus.enabled }}
+
+    [observability.metrics_auth]
+    tokens_file = "/etc/tlapix-auth/tokens.json"
     {{- end }}

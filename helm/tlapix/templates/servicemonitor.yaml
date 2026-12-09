@@ -1,3 +1,7 @@
+{{- $src := include "tlapix.authSource" . }}
+{{- if and (eq $src "existing") (not .Values.observability.prometheus.serviceMonitor.tokenSecret.name) .Values.observability.prometheus.serviceMonitor.enabled }}
+{{- fail "serviceMonitor.enabled with auth.existingSecret requires observability.prometheus.serviceMonitor.tokenSecret.name (Secret with the plaintext metrics token)" }}
+{{- end }}
 {{- if and .Values.observability.prometheus.enabled .Values.observability.prometheus.serviceMonitor.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
@@ -17,4 +21,9 @@ spec:
     - port: metrics
       interval: {{ .Values.observability.prometheus.serviceMonitor.interval }}
       path: /metrics
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "tlapix.scrapeSecretName" . }}
+          key: {{ .Values.observability.prometheus.serviceMonitor.tokenSecret.key }}
 {{- end }}
