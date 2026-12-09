@@ -3,6 +3,7 @@
 pub mod audit;
 pub mod bpf;
 pub mod config;
+pub mod neutral_event;
 pub mod storage;
 pub mod types;
 

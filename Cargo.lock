@@ -2658,6 +2658,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "proptest",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",
@@ -2688,6 +2689,7 @@ dependencies = [
  "sha2",
  "subtle",
  "tempfile",
+ "thiserror 1.0.69",
  "tlapix-analyzer",
  "tlapix-collector",
  "tlapix-common",

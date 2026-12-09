@@ -11,3 +11,10 @@ condition = "AND"
 paths = ['''\.github/workflows/ci\.yml$''']
 regexTarget = "match"
 regexes = ['''(0123456789abcdef0123456789abcdef|fedcba9876543210fedcba9876543210)''']
+
+[[allowlists]]
+description = "Fake secret-screen inputs from the Go reference table (not credentials). Used to prove the Rust screen rejects what the Go screen rejects"
+condition = "AND"
+paths = ['''crates/tlapix-common/tests/testdata/go_screen_reference\.json$''']
+regexTarget = "match"
+regexes = ['''(-----BEGIN RSA PRIVATE KEY-----|AKIAABCDEFGHIJKLMNOP|glpat-abcdefghijklmnopqrstu)''']

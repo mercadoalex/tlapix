@@ -1,0 +1,490 @@
+{
+  "keys": [
+    {
+      "K": "api_token",
+      "Secret": true
+    },
+    {
+      "K": "token_count",
+      "Secret": false
+    },
+    {
+      "K": "prompt_tokens",
+      "Secret": false
+    },
+    {
+      "K": "secret_name",
+      "Secret": true
+    },
+    {
+      "K": "secretary",
+      "Secret": false
+    },
+    {
+      "K": "key",
+      "Secret": true
+    },
+    {
+      "K": "token",
+      "Secret": true
+    },
+    {
+      "K": "tokens_per_second",
+      "Secret": false
+    },
+    {
+      "K": "auth",
+      "Secret": true
+    },
+    {
+      "K": "auth_failures",
+      "Secret": false
+    },
+    {
+      "K": "apiKey",
+      "Secret": true
+    },
+    {
+      "K": "ApiKey",
+      "Secret": true
+    },
+    {
+      "K": "privateKey",
+      "Secret": true
+    },
+    {
+      "K": "private_key",
+      "Secret": true
+    },
+    {
+      "K": "session_key",
+      "Secret": true
+    },
+    {
+      "K": "cache_key",
+      "Secret": false
+    },
+    {
+      "K": "secret_santa",
+      "Secret": true
+    },
+    {
+      "K": "secretariat",
+      "Secret": false
+    },
+    {
+      "K": "password",
+      "Secret": true
+    },
+    {
+      "K": "passwd",
+      "Secret": true
+    },
+    {
+      "K": "pwd",
+      "Secret": true
+    },
+    {
+      "K": "cookie",
+      "Secret": true
+    },
+    {
+      "K": "cookies",
+      "Secret": true
+    },
+    {
+      "K": "bearer",
+      "Secret": true
+    },
+    {
+      "K": "bearer_token",
+      "Secret": true
+    },
+    {
+      "K": "cred",
+      "Secret": true
+    },
+    {
+      "K": "creds",
+      "Secret": true
+    },
+    {
+      "K": "credential",
+      "Secret": true
+    },
+    {
+      "K": "jwt",
+      "Secret": true
+    },
+    {
+      "K": "authorization",
+      "Secret": true
+    },
+    {
+      "K": "access_key",
+      "Secret": true
+    },
+    {
+      "K": "accesskey",
+      "Secret": true
+    },
+    {
+      "K": "ssh_key",
+      "Secret": true
+    },
+    {
+      "K": "signing_key",
+      "Secret": true
+    },
+    {
+      "K": "master_key",
+      "Secret": true
+    },
+    {
+      "K": "token_id",
+      "Secret": false
+    },
+    {
+      "K": "tokenid",
+      "Secret": false
+    },
+    {
+      "K": "token_used",
+      "Secret": false
+    },
+    {
+      "K": "token_budget",
+      "Secret": false
+    },
+    {
+      "K": "total_tokens",
+      "Secret": false
+    },
+    {
+      "K": "output_tokens",
+      "Secret": false
+    },
+    {
+      "K": "auth_token",
+      "Secret": true
+    },
+    {
+      "K": "access_token",
+      "Secret": true
+    },
+    {
+      "K": "refresh_token",
+      "Secret": true
+    },
+    {
+      "K": "x.token",
+      "Secret": true
+    },
+    {
+      "K": "x-token",
+      "Secret": true
+    },
+    {
+      "K": "passphrase",
+      "Secret": true
+    },
+    {
+      "K": "days_to_expiry",
+      "Secret": false
+    },
+    {
+      "K": "risk_score",
+      "Secret": false
+    },
+    {
+      "K": "issuer_cn",
+      "Secret": false
+    },
+    {
+      "K": "serial_number",
+      "Secret": false
+    },
+    {
+      "K": "fingerprint_sha256",
+      "Secret": false
+    },
+    {
+      "K": "pass​word",
+      "Secret": true
+    },
+    {
+      "K": "TokenCount",
+      "Secret": false
+    },
+    {
+      "K": "apiToken",
+      "Secret": true
+    },
+    {
+      "K": "token.count",
+      "Secret": false
+    },
+    {
+      "K": "max_tokens",
+      "Secret": false
+    },
+    {
+      "K": "tokens",
+      "Secret": true
+    },
+    {
+      "K": "num_tokens",
+      "Secret": false
+    },
+    {
+      "K": "my_auth_ok",
+      "Secret": true
+    },
+    {
+      "K": "author",
+      "Secret": false
+    },
+    {
+      "K": "authority",
+      "Secret": false
+    },
+    {
+      "K": "monkey",
+      "Secret": false
+    },
+    {
+      "K": "keyboard",
+      "Secret": false
+    },
+    {
+      "K": "key_id",
+      "Secret": false
+    },
+    {
+      "K": "encryption_key",
+      "Secret": true
+    },
+    {
+      "K": "auth_key",
+      "Secret": true
+    }
+  ],
+  "values": [
+    {
+      "V": "",
+      "Secret": false
+    },
+    {
+      "V": "hello world",
+      "Secret": false
+    },
+    {
+      "V": "-----BEGIN RSA PRIVATE KEY-----",
+      "Secret": true
+    },
+    {
+      "V": "-----BEGIN PRIVATE KEY-----",
+      "Secret": true
+    },
+    {
+      "V": "Bearer abcdefghijklmnopqrstuvwx",
+      "Secret": true
+    },
+    {
+      "V": "bearer short",
+      "Secret": false
+    },
+    {
+      "V": "AKIAABCDEFGHIJKLMNOP",
+      "Secret": true
+    },
+    {
+      "V": "AKIAABCDEFGHIJKLMNO",
+      "Secret": false
+    },
+    {
+      "V": "eyJhbGciOiJI.eyJzdWIiOiIx",
+      "Secret": true
+    },
+    {
+      "V": "eyJhbGciOiJIUzI1.abcdefghij.abcdefghij",
+      "Secret": true
+    },
+    {
+      "V": "password=hunter2",
+      "Secret": true
+    },
+    {
+      "V": "password: hunter2",
+      "Secret": true
+    },
+    {
+      "V": "passwd = abcd",
+      "Secret": true
+    },
+    {
+      "V": "pwd=ab",
+      "Secret": false
+    },
+    {
+      "V": "token=abcd",
+      "Secret": true
+    },
+    {
+      "V": "api_key=abcd1234",
+      "Secret": true
+    },
+    {
+      "V": "api-key: abcd1234",
+      "Secret": true
+    },
+    {
+      "V": "apikey=abcd",
+      "Secret": true
+    },
+    {
+      "V": "secret=abc",
+      "Secret": false
+    },
+    {
+      "V": "ghp_abcdefghijklmnopqrstuv",
+      "Secret": true
+    },
+    {
+      "V": "ghp_short",
+      "Secret": false
+    },
+    {
+      "V": "github_pat_abcdefghijklmnopqrstuv",
+      "Secret": true
+    },
+    {
+      "V": "xoxb-1234567890-abc",
+      "Secret": true
+    },
+    {
+      "V": "glpat-abcdefghijklmnopqrstu",
+      "Secret": true
+    },
+    {
+      "V": "sk-abcdefghijklmnopqrstuvwxyz",
+      "Secret": true
+    },
+    {
+      "V": "task-abcdefghijklmnopqrstuvwxyz",
+      "Secret": false
+    },
+    {
+      "V": "https://user:pass@host/x",
+      "Secret": true
+    },
+    {
+      "V": "https://host/x",
+      "Secret": false
+    },
+    {
+      "V": "http://a:b@h",
+      "Secret": true
+    },
+    {
+      "V": "Authorization: Basic dXNlcjpwYXNz",
+      "Secret": true
+    },
+    {
+      "V": "authorization=Bearer abcdefg",
+      "Secret": true
+    },
+    {
+      "V": "authorization: token abcdef",
+      "Secret": true
+    },
+    {
+      "V": "pwd is hunter2",
+      "Secret": true
+    },
+    {
+      "V": "my pwd is x",
+      "Secret": true
+    },
+    {
+      "V": "pass​word=hunter2",
+      "Secret": true
+    },
+    {
+      "V": "pasſword=hunter2",
+      "Secret": true
+    },
+    {
+      "V": "ſecret=abcdef",
+      "Secret": true
+    },
+    {
+      "V": "toKen=abcdef",
+      "Secret": true
+    },
+    {
+      "V": "certificate expires in 3 days",
+      "Secret": false
+    },
+    {
+      "V": "CN=example.com",
+      "Secret": false
+    },
+    {
+      "V": "token count: 5",
+      "Secret": false
+    },
+    {
+      "V": "tokens: 123456",
+      "Secret": false
+    },
+    {
+      "V": "passport",
+      "Secret": false
+    },
+    {
+      "V": "mypassword",
+      "Secret": false
+    },
+    {
+      "V": "key=value",
+      "Secret": false
+    },
+    {
+      "V": "secret",
+      "Secret": false
+    },
+    {
+      "V": "a=b",
+      "Secret": false
+    },
+    {
+      "V": "x: yyyy",
+      "Secret": false
+    },
+    {
+      "V": "bearer abcdefghijklmnopqrstuvwxyz",
+      "Secret": false
+    },
+    {
+      "V": "password=     ",
+      "Secret": true
+    },
+    {
+      "V": "password=ab cd",
+      "Secret": true
+    },
+    {
+      "V": "Password =  longvalue",
+      "Secret": true
+    },
+    {
+      "V": "BEGIN PRIVATE KEY",
+      "Secret": false
+    },
+    {
+      "V": "ghs_ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      "Secret": true
+    }
+  ]
+}

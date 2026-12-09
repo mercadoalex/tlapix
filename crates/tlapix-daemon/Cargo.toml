@@ -32,6 +32,7 @@ chrono = { workspace = true }
 hex = { workspace = true }
 sha2 = { workspace = true }
 subtle = "2"
+thiserror = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }

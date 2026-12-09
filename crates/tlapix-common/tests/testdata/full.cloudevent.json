@@ -1,0 +1,41 @@
+{
+  "specversion": "1.0",
+  "id": "018f3c1e-7b2a-7c3d-9e4f-5a6b7c8d9e0f",
+  "source": "/titanops/earthworm",
+  "type": "io.titanops.event.v1",
+  "time": "2026-12-10T11:59:00Z",
+  "subject": "pod/payments/api-7d9f",
+  "datacontenttype": "application/json",
+  "data": {
+    "schema_version": 1,
+    "event_type": "earthworm.heartbeat.missed",
+    "severity": "high",
+    "source": {
+      "module": "earthworm",
+      "instance": "earthworm-agent-x7k2p"
+    },
+    "trust_level": "channel_authenticated",
+    "subject": {
+      "namespace": "payments",
+      "node": "node-a",
+      "pod": "api-7d9f"
+    },
+    "evidence": [
+      {
+        "kind": "heartbeat_gap",
+        "summary": "no heartbeat for 45s",
+        "attributes": {
+          "gap_seconds": "45",
+          "threshold_seconds": "30"
+        }
+      }
+    ],
+    "labels": {
+      "app.kubernetes.io/name": "api",
+      "tier": "backend"
+    }
+  },
+  "severity": "high",
+  "trustlevel": "channel_authenticated",
+  "namespace": "payments"
+}
