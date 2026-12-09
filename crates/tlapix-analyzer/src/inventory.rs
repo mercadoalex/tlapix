@@ -474,7 +474,7 @@ mod tests {
         ]);
 
         let mut file = NamedTempFile::new().unwrap();
-        write!(file, "{}", entries.to_string()).unwrap();
+        write!(file, "{}", entries).unwrap();
 
         let source = InventorySource::File {
             path: file.path().to_path_buf(),
@@ -509,7 +509,7 @@ mod tests {
         ]);
 
         let mut file = NamedTempFile::new().unwrap();
-        write!(file, "{}", entries.to_string()).unwrap();
+        write!(file, "{}", entries).unwrap();
 
         let source = InventorySource::File {
             path: file.path().to_path_buf(),
@@ -561,7 +561,7 @@ mod tests {
         ]);
 
         let mut file = NamedTempFile::new().unwrap();
-        write!(file, "{}", entries.to_string()).unwrap();
+        write!(file, "{}", entries).unwrap();
 
         let source = InventorySource::File {
             path: file.path().to_path_buf(),
@@ -593,7 +593,7 @@ mod tests {
         ]);
 
         let mut file = NamedTempFile::new().unwrap();
-        write!(file, "{}", entries1.to_string()).unwrap();
+        write!(file, "{}", entries1).unwrap();
 
         let source = InventorySource::File {
             path: file.path().to_path_buf(),
@@ -643,7 +643,7 @@ mod tests {
         ]);
 
         let mut file = NamedTempFile::new().unwrap();
-        write!(file, "{}", entries.to_string()).unwrap();
+        write!(file, "{}", entries).unwrap();
 
         let source = InventorySource::File {
             path: file.path().to_path_buf(),
