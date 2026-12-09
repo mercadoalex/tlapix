@@ -28,6 +28,19 @@ Non-root, read-only root filesystem, all capabilities dropped, `seccompProfile: 
 
 `/healthz` and `/readyz` on `health.port` (default 9091). They return a fixed word and nothing else, and no other path exists on that port. `/readyz` returns 503 until every service has started and again during shutdown. The chart's probes use it. (Earlier the chart passed an unsupported `--mode` flag, which made the daemon exit, and probed an endpoint that did not exist.)
 
+## Web UI and metrics authentication
+
+The web UI (`[web_ui]`) and the Prometheus endpoint (`prometheus_bind`) require `Authorization: Bearer <token>`.
+
+- Roles: `ui` for the web UI, `metrics` for `/metrics`. A token only opens the endpoint of its own role.
+- The token list is a JSON array, `[{"id":"ops","role":"ui","sha256":"<hex>"}]`. Only the SHA-256 of each token is stored. Create one with `TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))'); printf %s "$TOKEN" | sha256sum`. Digests are compared in constant time against every entry.
+- Where the list comes from: `web_ui.auth` and `observability.metrics_auth` each take `tokens_file` (preferred; mount it from a Secret) or `tokens_env` (the name of an environment variable holding the JSON), and `allow_unauthenticated` (default `false`).
+- Fails closed: without a token list the daemon exits at startup. `allow_unauthenticated = true` is accepted only on a loopback bind address, and not together with a token source. A token list with no token for the endpoint's role is also an error.
+- Unauthenticated, wrong-token and wrong-role requests get `401` with `WWW-Authenticate: Bearer`. `/healthz` and `/readyz` stay open.
+- Browsers cannot send a bearer header on navigation, so reach the UI through a proxy or ingress that adds it, or with `curl`/a client that sets it. `/static/*` (embedded htmx and CSS) is public because a `<script>` tag cannot carry the header.
+
+Web UI content: every dynamic value is HTML-escaped (certificate subjects and issuers come from the network). htmx 1.9.12 is embedded in the binary and served from `/static/htmx.min.js` with a Subresource Integrity hash, so no third-party script loads. Responses carry `Content-Security-Policy` (`default-src 'none'`, scripts, styles and connections from `'self'` only, no inline script or style), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
+
 ## Secrets in configuration
 
 Tokens (`analyzer.inventory_source.auth_token`, `observability.otlp_auth_token`) are a `Secret` type. They load from TOML as plain strings, but `Debug` and `Serialize` print `[redacted]`, so logging or dumping a config cannot leak them.
@@ -44,7 +57,7 @@ The ACME credentials file holds the account private key. It is created with mode
 
 ## Still open
 
-- No authentication or TLS on `/metrics` and the Web UI. Put them behind an authenticating proxy or restrict them with a NetworkPolicy.
+- No TLS on `/metrics` and the Web UI (bearer tokens travel in clear text). Terminate TLS in front of them or use a service mesh.
 - The daemon's collector, analyzer and executor services are not wired (they log and wait), the eBPF programs are not loaded from userspace, and storage is in memory. The privileges above are what loading will need, but nothing uses them yet.
 - ACME renewal does not solve the challenge and discards the key it generates, so a renewed certificate would be unusable.
 - Webhook URLs (which can carry PagerDuty or Opsgenie keys) are logged, and webhooks are not signed.
