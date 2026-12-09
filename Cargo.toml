@@ -43,7 +43,7 @@ ort = { version = "2.0.0-rc.12", features = ["download-binaries"] }
 instant-acme = "0.7"
 
 # Observability
-opentelemetry = { version = "0.24", features = ["metrics"] }
+opentelemetry = { version = "0.33", features = ["metrics"] }
 opentelemetry_sdk = { version = "0.24", features = ["rt-tokio", "metrics"] }
 opentelemetry-otlp = { version = "0.17", features = ["metrics", "grpc-tonic"] }
 tonic = "0.12"
