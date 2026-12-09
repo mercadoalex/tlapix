@@ -9,9 +9,18 @@ on:
     tags:
       - "v*"
 
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # never cancel a release half way
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # Tool versions. Change a version and its checksum together, in one reviewed pull request.
+  SYFT_VERSION: "1.57.2"
+  SYFT_SHA256: ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b # syft_1.57.2_linux_amd64.tar.gz
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -20,15 +29,18 @@ jobs:
   build-image:
     name: Build & Push Image
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -36,7 +48,7 @@ jobs:
 
       - name: Extract metadata (tags, labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
@@ -45,7 +57,7 @@ jobs:
             type=sha
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
         with:
           context: .
           file: demo/Dockerfile.tlapix
@@ -59,28 +71,35 @@ jobs:
   build-binary:
     name: Build Binary
     runs-on: ubuntu-22.04
+    timeout-minutes: 60
     permissions:
-      contents: write
+      contents: write # creates the release and uploads its assets
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch tip on 2026-12-09, channel chosen by the toolchain input
+        with:
+          toolchain: stable
 
       - name: Build release binary
         run: cargo build --release --bin tlapix
 
       - name: Package binary
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p dist
           cp target/release/tlapix dist/tlapix-linux-amd64
           cp config/tlapix.toml dist/
-          tar -czf dist/tlapix-${{ github.ref_name }}-linux-amd64.tar.gz \
+          tar -czf "dist/tlapix-${REF_NAME}-linux-amd64.tar.gz" \
             -C dist tlapix-linux-amd64 tlapix.toml
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: |
             dist/tlapix-${{ github.ref_name }}-linux-amd64.tar.gz
@@ -93,21 +112,63 @@ jobs:
   helm-package:
     name: Package Helm Chart
     runs-on: ubuntu-22.04
+    timeout-minutes: 15
     permissions:
-      contents: write
-      pages: write
+      contents: write # uploads the chart to the release
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Install Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@b9e51907a09c216f16ebe8536097933489208112 # v4.3.0
 
       - name: Package Helm chart
+        env:
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          helm package helm/tlapix --version ${{ github.ref_name }} --app-version ${{ github.ref_name }}
+          helm package helm/tlapix --version "$REF_NAME" --app-version "$REF_NAME"
 
       - name: Upload chart as release asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           files: tlapix-*.tgz
+
+  # ---------------------------------------------------------------------------
+  # SBOM (CycloneDX) attached to the release. Runs after the release exists.
+  # ---------------------------------------------------------------------------
+  sbom:
+    name: SBOM
+    needs: build-binary
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # upload one asset to this release; nothing else here needs it
+
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install syft (pinned release, verified checksum)
+        run: |
+          scripts/install-verified.sh \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
+            "$SYFT_SHA256" syft
+
+      - name: Generate the SBOM from both Cargo.lock files
+        env:
+          SYFT_CHECK_FOR_APP_UPDATE: "false"
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          syft scan dir:. --source-name "${GITHUB_REPOSITORY##*/}" --source-version "$REF_NAME" \
+            -o cyclonedx-json=sbom.cdx.json
+          python3 -c 'import json,sys; d=json.load(open("sbom.cdx.json")); n=len(d["components"]); print("components:", n); sys.exit(0 if n else 1)'
+
+      - name: Upload sbom.cdx.json to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+        run: gh release upload "$REF_NAME" sbom.cdx.json --clobber --repo "$GITHUB_REPOSITORY"
