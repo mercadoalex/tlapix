@@ -182,6 +182,9 @@ pub struct ObservabilityConfig {
     /// Number of days to retain audit log entries (default: 90)
     #[serde(default = "default_audit_retention_days")]
     pub audit_retention_days: u32,
+    /// Authentication for the Prometheus `/metrics` endpoint (role `metrics`).
+    #[serde(default)]
+    pub metrics_auth: AuthConfig,
 }
 
 /// Configuration for the optional built-in web UI.
@@ -189,6 +192,28 @@ pub struct ObservabilityConfig {
 pub struct WebUiConfig {
     /// Socket address to bind the web UI server
     pub bind: SocketAddr,
+    /// Authentication for the web UI (role `ui`).
+    #[serde(default)]
+    pub auth: AuthConfig,
+}
+
+/// Bearer-token authentication settings for an HTTP endpoint.
+///
+/// The token list is a JSON array of `{"id", "role", "sha256"}` entries. Only the
+/// SHA-256 of each token is stored. Roles are `ui` and `metrics`; an endpoint only
+/// accepts tokens of its own role. With neither source set the endpoint refuses to
+/// start, unless `allow_unauthenticated` is true and the bind address is loopback.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AuthConfig {
+    /// Path of the JSON token list (preferred; mount it from a Secret).
+    #[serde(default)]
+    pub tokens_file: Option<PathBuf>,
+    /// Name of an environment variable holding the JSON token list.
+    #[serde(default)]
+    pub tokens_env: Option<String>,
+    /// Explicitly run without authentication. Accepted only on a loopback bind.
+    #[serde(default)]
+    pub allow_unauthenticated: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -340,5 +365,37 @@ mod secret_tests {
         ))
         .unwrap();
         assert_eq!(cfg.health_bind.port(), 9999);
+    }
+
+    #[test]
+    fn auth_settings_default_to_closed_and_existing_configs_still_parse() {
+        let cfg: TlapixConfig = toml::from_str(&config_toml("", FILE_INVENTORY, "")).unwrap();
+        let a = &cfg.observability.metrics_auth;
+        assert!(a.tokens_file.is_none() && a.tokens_env.is_none() && !a.allow_unauthenticated);
+        let src = config_toml("[web_ui]\nbind = \"127.0.0.1:8080\"", FILE_INVENTORY, "");
+        // `[web_ui]` placed before the tables is part of the top-level block.
+        let cfg: TlapixConfig = toml::from_str(&src).unwrap();
+        let ui = cfg.web_ui.unwrap();
+        assert!(ui.auth.tokens_file.is_none() && !ui.auth.allow_unauthenticated);
+    }
+
+    #[test]
+    fn auth_settings_parse() {
+        let obs = "prometheus_bind = \"0.0.0.0:9090\"\n\n[observability.metrics_auth]\ntokens_file = \"/etc/tlapix/tokens.json\"\ntokens_env = \"TLAPIX_TOKENS\"\nallow_unauthenticated = false";
+        let cfg: TlapixConfig = toml::from_str(&config_toml("", FILE_INVENTORY, obs)).unwrap();
+        let a = cfg.observability.metrics_auth;
+        assert_eq!(
+            a.tokens_file.unwrap().to_str(),
+            Some("/etc/tlapix/tokens.json")
+        );
+        assert_eq!(a.tokens_env.as_deref(), Some("TLAPIX_TOKENS"));
+    }
+
+    #[test]
+    fn web_ui_auth_parses() {
+        let top =
+            "[web_ui]\nbind = \"127.0.0.1:8080\"\n\n[web_ui.auth]\nallow_unauthenticated = true";
+        let cfg: TlapixConfig = toml::from_str(&config_toml(top, FILE_INVENTORY, "")).unwrap();
+        assert!(cfg.web_ui.unwrap().auth.allow_unauthenticated);
     }
 }

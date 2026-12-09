@@ -330,6 +330,7 @@ mod tests {
             prometheus_bind: None,
             statsd_endpoint: None,
             audit_retention_days: 90,
+            metrics_auth: Default::default(),
         }
     }
 

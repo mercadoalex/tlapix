@@ -28,6 +28,8 @@ tokio-util = { workspace = true }
 reqwest = { workspace = true }
 chrono = { workspace = true }
 hex = { workspace = true }
+sha2 = { workspace = true }
+subtle = "2"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full", "test-util"] }
@@ -37,5 +39,6 @@ uuid = { workspace = true }
 chrono = { workspace = true }
 tempfile = "3"
 proptest = { workspace = true }
+base64 = "0.22"
 serde = { workspace = true }
 serde_json = { workspace = true }
