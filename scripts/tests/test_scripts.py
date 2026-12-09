@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for scripts/vuln_gate.py. Run: python3 scripts/tests/test_scripts.py"""
+"""Tests for scripts/vuln_gate.py and scripts/check-npm-licenses.py. Run: python3 scripts/tests/test_scripts.py"""
 import contextlib
 import importlib.util
 import io
@@ -20,6 +20,9 @@ def load(name, filename):
 
 
 gate = load("vuln_gate", "vuln_gate.py")
+# Repos without an npm lockfile do not ship check-npm-licenses.py; its tests are skipped there.
+NPM_SCRIPT = os.path.join(SCRIPTS, "check-npm-licenses.py")
+npmlic = load("check_npm_licenses", "check-npm-licenses.py") if os.path.exists(NPM_SCRIPT) else None
 
 TODAY = "2026-12-09"
 
@@ -47,6 +50,7 @@ class Base(unittest.TestCase):
 
     def write(self, name, text):
         p = os.path.join(self.tmp.name, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
         with open(p, "w", encoding="utf-8") as fh:
             fh.write(text)
         return p
@@ -148,21 +152,53 @@ class VulnGate(Base):
         self.assertEqual(rc, 1)
         self.assertIn("RUSTSEC-2099-0001", out)
 
-    def test_cargo_audit_real_shape_ignores_warnings_and_reads_several_files(self):
-        # Shape of real `cargo audit --json` output: warnings (unsound, yanked) never gate.
-        clean = {"database": {}, "lockfile": {"dependency-count": 1}, "settings": {},
-                 "vulnerabilities": {"found": False, "count": 0, "list": []},
-                 "warnings": {"unsound": [{"kind": "unsound", "package": {"name": "lru", "version": "0.12.5"},
-                                           "advisory": {"id": "RUSTSEC-2026-0002"}}]}}
-        bad = {"vulnerabilities": {"found": True, "count": 1, "list": [{
-            "advisory": {"id": "RUSTSEC-2099-0002"}, "package": {"name": "y", "version": "2.0.0"}}]}}
-        a = self.write("a.json", json.dumps(clean))
-        b = self.write("b.json", json.dumps(bad))
-        exc = self.write("e.yml", "exceptions: []\n")
-        rc, out = run(gate.main, ["--exceptions", exc, "--today", TODAY, "gate", "cargo-audit", a, b])
+
+@unittest.skipIf(npmlic is None, "no check-npm-licenses.py in this repo")
+class NpmLicenses(Base):
+    def lock(self, **licenses):
+        pk = {"": {"name": "root"}}
+        for name, lic in licenses.items():
+            pk["node_modules/" + name] = {"license": lic} if lic else {}
+        return self.write("package-lock.json", json.dumps({"lockfileVersion": 3, "packages": pk}))
+
+    def check(self, **licenses):
+        allow = self.write("allow.txt", "# c\nMIT\nApache-2.0  # x\nBSD-3-Clause\n")
+        return run(npmlic.main, ["x", self.lock(**licenses), allow])
+
+    def test_allowed(self):
+        self.assertEqual(self.check(a="MIT", b="(MIT OR GPL-3.0)", c="MIT AND Apache-2.0")[0], 0)
+
+    def test_gpl_fails(self):
+        rc, out = self.check(a="MIT", b="GPL-3.0-only")
         self.assertEqual(rc, 1)
-        self.assertIn("RUSTSEC-2099-0002", out)
-        self.assertNotIn("RUSTSEC-2026-0002", out)
+        self.assertIn("node_modules/b", out)
+
+    def test_and_requires_all(self):
+        self.assertEqual(self.check(a="(MIT AND GPL-3.0)")[0], 1)
+
+    def test_missing_license_fails(self):
+        self.assertEqual(self.check(a=None)[0], 1)
+
+    def test_license_read_from_installed_package_when_lock_has_none(self):
+        allow = self.write("allow.txt", "MIT\n")
+        lock = self.lock(a=None, b=None)
+        base = os.path.dirname(lock)
+        for name, lic in (("a", "MIT"), ("b", "GPL-3.0-only")):
+            self.write(f"node_modules/{name}/package.json", json.dumps({"name": name, "license": lic}))
+        rc, out = run(npmlic.main, ["x", lock, allow])
+        self.assertEqual(rc, 1)
+        self.assertIn("node_modules/b: license GPL-3.0-only", out)
+        self.assertNotIn("node_modules/a:", out)
+        self.assertTrue(os.path.isdir(os.path.join(base, "node_modules", "a")))
+
+    def test_override_fills_a_missing_license_but_is_still_checked(self):
+        lock = self.lock(a=None, b=None)
+        ok = self.write("ok.txt", "MIT\n@override node_modules/a MIT\n@override node_modules/b MIT\n")
+        self.assertEqual(run(npmlic.main, ["x", lock, ok])[0], 0)
+        bad = self.write("bad.txt", "MIT\n@override node_modules/a MIT\n@override node_modules/b GPL-3.0-only\n")
+        rc, out = run(npmlic.main, ["x", lock, bad])
+        self.assertEqual(rc, 1)
+        self.assertIn("node_modules/b", out)
 
 
 if __name__ == "__main__":

@@ -98,5 +98,8 @@ dependencies as wildcards.
 
 - No image signing or provenance: the release workflow pushes an image to GHCR without cosign.
 - The eBPF crate is not scanned for reachable code, only for known advisories in its lockfile.
+- Releases are not gated on the scan. ``release.yml` (tag push)` does not depend on `supply-chain.yml`, so a tag cut on a red `main` still ships. Branch protection on `main` (required status checks) is the only barrier, and it is a repository setting.
+- Exceptions are keyed by advisory id and tool, not by package or path. An entry written for a dev dependency also covers the same id if it later shows up in a production dependency. Name the package in `reason` and review entries when dependencies move.
+- DCO checks that the trailer matches the author or committer email. It does not verify identity. The bot exemption needs both an exact dependabot or renovate noreply author email and `noreply@github.com` as committer, but git metadata is free text, so someone who forges both still skips the check. Review and branch protection remain the control.
 - Branch protection and required status checks must be set in repository settings.
 - Advisory data is fetched at run time, so results change without a code change. That is intended.
