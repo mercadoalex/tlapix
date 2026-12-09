@@ -206,9 +206,17 @@ otlp_endpoint = "http://localhost:4317"
 prometheus_bind = "0.0.0.0:9090"
 audit_retention_days = 90
 
+[observability.metrics_auth]
+tokens_file = "/etc/tlapix/tokens.json"
+
 [web_ui]
 bind = "0.0.0.0:8080"
+
+[web_ui.auth]
+tokens_file = "/etc/tlapix/tokens.json"
 ```
+
+`/metrics` and the web UI require a bearer token (see [Security Hardening](docs/security-hardening.md#web-ui-and-metrics-authentication)); the daemon refuses to start without one. See [Security](docs/security.md) for the threat model, token rotation and Helm setup.
 
 ---
 

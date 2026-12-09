@@ -2627,6 +2627,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64",
  "chrono",
  "hex",
  "opentelemetry",
@@ -2636,6 +2637,8 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
+ "subtle",
  "tempfile",
  "tlapix-analyzer",
  "tlapix-collector",

@@ -34,7 +34,7 @@ spec:
           imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
           args:
             - --config
-            - /etc/tlapix/tlapix.toml
+            - /etc/tlapix/agent.toml
           ports:
             - name: health
               containerPort: {{ .Values.health.port }}

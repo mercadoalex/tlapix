@@ -130,6 +130,12 @@ otlp_export_interval_secs = 60
 # Socket address for the Prometheus metrics endpoint.
 # Uncomment to enable Prometheus scraping.
 # prometheus_bind = "0.0.0.0:9090"
+#
+# /metrics requires a bearer token with role "metrics". Without a token list the
+# daemon refuses to start (see docs/security-hardening.md for the token format).
+# [observability.metrics_auth]
+# tokens_file = "/etc/tlapix/tokens.json"   # preferred; or tokens_env = "TLAPIX_TOKENS"
+# allow_unauthenticated = false             # true only for loopback development
 
 # StatsD endpoint for metric export to legacy monitoring infrastructure.
 # Uncomment to enable StatsD.
@@ -149,3 +155,9 @@ audit_retention_days = 90
 # Uncomment to enable the web UI:
 # [web_ui]
 # bind = "0.0.0.0:8080"
+#
+# The UI requires a bearer token with role "ui". Without a token list the daemon
+# refuses to start.
+# [web_ui.auth]
+# tokens_file = "/etc/tlapix/tokens.json"   # preferred; or tokens_env = "TLAPIX_TOKENS"
+# allow_unauthenticated = false             # true only on a loopback bind

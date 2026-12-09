@@ -73,6 +73,9 @@ webUi:
     type: ClusterIP
     port: 80
 
+  # SECURITY: the web UI shows certificate and decision data. It always requires a bearer
+  # token (see `auth` below). Keep the Ingress off unless you also terminate TLS in front
+  # of it, because bearer tokens are sent in clear text over plain HTTP.
   ingress:
     enabled: false
     className: ""
@@ -83,6 +86,30 @@ webUi:
           - path: /
             pathType: Prefix
     tls: []
+
+# ---------------------------------------------------------------------------
+# Authentication for the web UI (role "ui") and /metrics (role "metrics")
+#
+# Fail closed: the chart refuses to render when webUi.enabled or
+# observability.prometheus.enabled is true and no token source is set. There are no
+# default tokens. The daemon stores and compares only SHA-256 digests.
+# Set ONE of the two sources below. See docs/security.md.
+# ---------------------------------------------------------------------------
+auth:
+  # Option 1 (preferred): a Secret you create, holding the JSON list of hashed tokens:
+  #   [{"id":"ops","role":"ui","sha256":"<64 lowercase hex>"},
+  #    {"id":"prom","role":"metrics","sha256":"<64 lowercase hex>"}]
+  existingSecret: ""
+  existingSecretKey: tokens.json
+
+  # Option 2: plaintext tokens supplied at install time (e.g. `--set-file` or a values file
+  # kept out of git). The chart hashes them into a Secret with sha256sum, and creates a
+  # separate scrape Secret with the first "metrics" token. Plaintext remains in Helm release
+  # state, so prefer option 1 for production.
+  #   - id: ops
+  #     role: ui
+  #     token: "<output of: openssl rand -hex 32>"
+  tokens: []
 
 # ---------------------------------------------------------------------------
 # Analyzer
@@ -162,6 +189,12 @@ observability:
       enabled: false
       interval: 30s
       labels: {}
+      # Secret holding the PLAINTEXT metrics token Prometheus sends as
+      # `Authorization: Bearer`. Not the hash. Required when serviceMonitor.enabled is true,
+      # unless auth.tokens contains a role "metrics" entry (then the chart creates it).
+      tokenSecret:
+        name: ""
+        key: token
 
   # StatsD export
   statsd:
