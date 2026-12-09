@@ -17,7 +17,12 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use axum::{extract::State, http::header, response::IntoResponse, routing::get, Router};
+use anyhow::Context;
+use axum::{
+    extract::State, http::header, middleware, response::IntoResponse, routing::get, Router,
+};
+
+use crate::auth::{require_auth, AuthState, Authenticator, Role};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -110,33 +115,42 @@ impl Default for PrometheusMetrics {
 pub struct PrometheusExporter;
 
 impl PrometheusExporter {
+    /// Build the router: `/metrics` behind a bearer token of role `metrics`.
+    pub fn router(metrics: PrometheusMetrics, auth: Arc<Authenticator>) -> Router {
+        Router::new()
+            .route("/metrics", get(metrics_handler))
+            .with_state(metrics)
+            .layer(middleware::from_fn_with_state(
+                AuthState {
+                    auth,
+                    role: Role::Metrics,
+                },
+                require_auth,
+            ))
+            .layer(middleware::map_response(crate::web_ui::security_headers))
+    }
+
     /// Start the Prometheus HTTP server on the given bind address.
     ///
     /// The server exposes a `/metrics` endpoint that returns all system metrics
     /// in Prometheus text exposition format. The server runs until the
-    /// cancellation token is triggered.
+    /// cancellation token is triggered. The listener is bound before this
+    /// returns, so a bind failure is reported to the caller.
     ///
     /// Returns a `JoinHandle` for the background server task.
-    pub fn start(
+    pub async fn start(
         bind_addr: SocketAddr,
         metrics: PrometheusMetrics,
+        auth: Arc<Authenticator>,
         cancel: CancellationToken,
-    ) -> JoinHandle<()> {
-        tokio::spawn(async move {
-            let app = Router::new()
-                .route("/metrics", get(metrics_handler))
-                .with_state(metrics);
+    ) -> anyhow::Result<JoinHandle<()>> {
+        let app = Self::router(metrics, auth);
+        let listener = tokio::net::TcpListener::bind(bind_addr)
+            .await
+            .with_context(|| format!("Failed to bind Prometheus endpoint on {bind_addr}"))?;
+        tracing::info!("Prometheus metrics endpoint listening on {}", bind_addr);
 
-            let listener = match tokio::net::TcpListener::bind(bind_addr).await {
-                Ok(l) => l,
-                Err(e) => {
-                    tracing::error!("Failed to bind Prometheus endpoint on {}: {}", bind_addr, e);
-                    return;
-                }
-            };
-
-            tracing::info!("Prometheus metrics endpoint listening on {}", bind_addr);
-
+        Ok(tokio::spawn(async move {
             axum::serve(listener, app)
                 .with_graceful_shutdown(async move {
                     cancel.cancelled().await;
@@ -146,7 +160,7 @@ impl PrometheusExporter {
                 .unwrap_or_else(|e| {
                     tracing::error!("Prometheus server error: {}", e);
                 });
-        })
+        }))
     }
 }
 
@@ -165,7 +179,21 @@ async fn metrics_handler(State(metrics): State<PrometheusMetrics>) -> impl IntoR
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use std::time::Duration;
+
+    const METRICS_TOKEN: &str = "metrics-token-for-tests";
+    const UI_TOKEN: &str = "ui-token-for-tests";
+
+    fn test_auth() -> Arc<Authenticator> {
+        let h = |t: &str| hex::encode(Sha256::digest(t.as_bytes()));
+        let json = format!(
+            r#"[{{"id":"m","role":"metrics","sha256":"{}"}},{{"id":"ui","role":"ui","sha256":"{}"}}]"#,
+            h(METRICS_TOKEN),
+            h(UI_TOKEN)
+        );
+        Arc::new(Authenticator::from_json(&json).unwrap())
+    }
 
     /// Test that PrometheusMetrics initializes with all counters at zero.
     #[test]
@@ -250,9 +278,7 @@ mod tests {
         let metrics_clone = metrics.clone();
         let cancel_clone = cancel.clone();
         let server_handle = tokio::spawn(async move {
-            let app = Router::new()
-                .route("/metrics", get(metrics_handler))
-                .with_state(metrics_clone);
+            let app = PrometheusExporter::router(metrics_clone, test_auth());
 
             axum::serve(listener, app)
                 .with_graceful_shutdown(async move {
@@ -267,8 +293,23 @@ mod tests {
 
         // Make a request to the /metrics endpoint
         let client = reqwest::Client::new();
+        let url = format!("http://{}/metrics", actual_addr);
+
+        // No token, a wrong token and a token of the other role are all rejected.
+        for bad in [None, Some("wrong"), Some(UI_TOKEN)] {
+            let mut req = client.get(&url);
+            if let Some(t) = bad {
+                req = req.bearer_auth(t);
+            }
+            let r = req.send().await.unwrap();
+            assert_eq!(r.status(), 401, "token {bad:?}");
+            assert!(r.headers().contains_key("www-authenticate"));
+            assert!(r.headers().contains_key("x-content-type-options"));
+        }
+
         let resp = client
-            .get(format!("http://{}/metrics", actual_addr))
+            .get(&url)
+            .bearer_auth(METRICS_TOKEN)
             .send()
             .await
             .expect("Failed to send request");
@@ -320,6 +361,7 @@ mod tests {
             prometheus_bind: None,
             statsd_endpoint: None,
             audit_retention_days: 90,
+            metrics_auth: Default::default(),
         };
 
         // When prometheus_bind is None, the exporter should not be started.

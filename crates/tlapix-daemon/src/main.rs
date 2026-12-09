@@ -7,6 +7,7 @@
 //! - Starts all services in the correct order with shared CancellationToken
 //! - Handles graceful shutdown on SIGTERM/SIGINT
 
+pub mod auth;
 pub mod export;
 pub mod health;
 pub mod metrics;
@@ -237,7 +238,7 @@ async fn run_daemon(config: TlapixConfig, cancel_token: CancellationToken) -> Re
     // -----------------------------------------------------------------------
     if let Some(ref web_ui_config) = config.web_ui {
         info!(bind = %web_ui_config.bind, "Starting Web UI...");
-        let _web_handle = start_web_ui(web_ui_config, cancel_token.clone()).await?;
+        let _web_handle = start_web_ui(web_ui_config, &storage, cancel_token.clone()).await?;
         info!("Web UI started");
     } else {
         info!("Web UI not configured, skipping");
@@ -386,92 +387,72 @@ async fn start_observability(
     let export_service = crate::export::ExportService::new(&obs_config, webhook_configs)
         .context("Failed to initialize export service")?;
 
-    // Start Prometheus HTTP endpoint if configured
+    // Start the Prometheus HTTP endpoint if configured. Authentication is resolved
+    // here, before anything is spawned, so a misconfiguration fails startup.
     let prom_bind = obs_config.prometheus_bind;
+    let prom_server = match (prom_bind, export_service.prometheus()) {
+        (Some(bind_addr), Some(prom)) => {
+            let auth = std::sync::Arc::new(
+                auth::resolve(
+                    &obs_config.metrics_auth,
+                    auth::Role::Metrics,
+                    bind_addr,
+                    |k| std::env::var(k).ok(),
+                )
+                .context("Prometheus endpoint authentication")?,
+            );
+            if auth.is_disabled() {
+                warn!(addr = %bind_addr, "Prometheus endpoint runs WITHOUT authentication (loopback only)");
+            }
+            let handle = prometheus::PrometheusExporter::start(
+                bind_addr,
+                prom.clone(),
+                auth,
+                cancel_token.clone(),
+            )
+            .await?;
+            Some(handle)
+        }
+        _ => None,
+    };
 
     let handle = tokio::spawn(async move {
         info!(
             otlp = obs_config.otlp_endpoint.is_some(),
-            prometheus = prom_bind.is_some(),
+            prometheus = prom_server.is_some(),
             statsd = obs_config.statsd_endpoint.is_some(),
             "Observability task running"
         );
 
-        if let Some(bind_addr) = prom_bind {
-            if let Some(prom) = export_service.prometheus() {
-                let prom = prom.clone();
-                let prom_cancel = cancel_token.clone();
-                tokio::spawn(async move {
-                    let app = axum::Router::new().route(
-                        "/metrics",
-                        axum::routing::get(move || {
-                            let prom = prom.clone();
-                            async move { prom.render() }
-                        }),
-                    );
-
-                    let listener = match tokio::net::TcpListener::bind(bind_addr).await {
-                        Ok(l) => l,
-                        Err(e) => {
-                            error!(error = %e, "Failed to bind Prometheus endpoint");
-                            return;
-                        }
-                    };
-
-                    info!(addr = %bind_addr, "Prometheus metrics endpoint listening");
-
-                    axum::serve(listener, app)
-                        .with_graceful_shutdown(async move {
-                            prom_cancel.cancelled().await;
-                        })
-                        .await
-                        .ok();
-                });
-            }
-        }
-
         // Wait for cancellation
         cancel_token.cancelled().await;
         info!("Observability services shutting down");
+        drop(prom_server);
     });
 
     Ok(handle)
 }
 
 /// Start the Web UI server (if configured).
+///
+/// Fails (and so fails the daemon) when authentication is not configured, unless it
+/// is explicitly disabled on a loopback bind, or when the address cannot be bound.
 async fn start_web_ui(
     web_ui_config: &tlapix_common::config::WebUiConfig,
+    storage: &Storage,
     cancel_token: CancellationToken,
 ) -> Result<tokio::task::JoinHandle<()>> {
     let bind_addr = web_ui_config.bind;
-
-    let handle = tokio::spawn(async move {
-        let app = axum::Router::new().route(
-            "/",
-            axum::routing::get(|| async { "Tlapix Certificate Guardian - Web UI" }),
-        );
-
-        let listener = match tokio::net::TcpListener::bind(bind_addr).await {
-            Ok(l) => l,
-            Err(e) => {
-                error!(error = %e, bind = %bind_addr, "Failed to bind Web UI");
-                return;
-            }
-        };
-
-        info!(addr = %bind_addr, "Web UI listening");
-
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async move {
-                cancel_token.cancelled().await;
-            })
-            .await
-            .ok();
-
-        info!("Web UI shut down");
-    });
-
-    Ok(handle)
+    let auth = std::sync::Arc::new(
+        auth::resolve(&web_ui_config.auth, auth::Role::Ui, bind_addr, |k| {
+            std::env::var(k).ok()
+        })
+        .context("Web UI authentication")?,
+    );
+    if auth.is_disabled() {
+        warn!(addr = %bind_addr, "Web UI runs WITHOUT authentication (loopback only)");
+    }
+    web_ui::WebUiServer::start(bind_addr, storage.clone(), auth, cancel_token).await
 }
 
 // ---------------------------------------------------------------------------
@@ -670,5 +651,30 @@ audit_retention_days = 90
 
         let result = run_daemon(config, cancel_token).await;
         assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn web_ui_refuses_to_start_without_auth() {
+        use tlapix_common::config::{AuthConfig, WebUiConfig};
+        let storage = Storage::open_in_memory().await.unwrap();
+        let cfg = |bind: &str, allow: bool| WebUiConfig {
+            bind: bind.parse().unwrap(),
+            auth: AuthConfig {
+                allow_unauthenticated: allow,
+                ..Default::default()
+            },
+        };
+        // No auth at all, and explicit disable on a non-loopback bind: both refused.
+        for c in [cfg("127.0.0.1:0", false), cfg("0.0.0.0:0", true)] {
+            let r = start_web_ui(&c, &storage, CancellationToken::new()).await;
+            assert!(r.is_err());
+        }
+        // Explicit disable on loopback starts.
+        let cancel = CancellationToken::new();
+        let h = start_web_ui(&cfg("127.0.0.1:0", true), &storage, cancel.clone())
+            .await
+            .unwrap();
+        cancel.cancel();
+        let _ = h.await;
     }
 }
