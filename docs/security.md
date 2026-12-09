@@ -53,7 +53,7 @@ kubectl create secret generic tlapix-auth --from-file=tokens.json=./tokens.json
 helm install tlapix helm/tlapix --set auth.existingSecret=tlapix-auth
 ```
 
-**2. Inline tokens.** The chart hashes the plaintext with `sha256sum` and creates the Secret. Use a values file kept out of git. The plaintext stays in the Helm release state, so prefer option 1 in production. Tokens must be at least 32 characters.
+**2. Inline tokens.** The chart hashes the plaintext with `sha256sum` and creates the Secret. Use a values file kept out of git. The plaintext stays in the Helm release state, so prefer option 1 in production. Tokens must be at least 32 characters with at least 10 distinct characters.
 
 ```yaml
 auth:
@@ -62,7 +62,7 @@ auth:
     - {id: prom, role: metrics, token: "<openssl rand -hex 32>"}
 ```
 
-The agent DaemonSet runs the same binary and config, so it mounts the same Secret.
+The agent DaemonSet runs on the host network, so it gets its own `agent.toml` without `[web_ui]` and `prometheus_bind`, and does not mount the token Secret. Only the central Deployment serves the UI and `/metrics`.
 
 ### Prometheus scrape
 

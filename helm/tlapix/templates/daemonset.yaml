@@ -18,9 +18,6 @@ spec:
         {{- include "tlapix.agentSelectorLabels" . | nindent 8 }}
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
-        {{- if eq (include "tlapix.authSource" .) "inline" }}
-        checksum/auth: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
-        {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -37,7 +34,7 @@ spec:
           imagePullPolicy: {{ .Values.agent.image.pullPolicy }}
           args:
             - --config
-            - /etc/tlapix/tlapix.toml
+            - /etc/tlapix/agent.toml
           ports:
             - name: health
               containerPort: {{ .Values.health.port }}
@@ -70,7 +67,6 @@ spec:
               mountPath: /sys/fs/bpf
             - name: tmp
               mountPath: /tmp
-            {{- include "tlapix.authVolumeMount" . | nindent 12 }}
           livenessProbe:
             httpGet:
               path: /healthz
@@ -97,7 +93,6 @@ spec:
             type: DirectoryOrCreate
         - name: tmp
           emptyDir: {}
-        {{- include "tlapix.authVolume" . | nindent 8 }}
       {{- with .Values.agent.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

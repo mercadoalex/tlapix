@@ -127,7 +127,9 @@ pub(crate) async fn security_headers(mut resp: Response) -> Response {
     set(h, header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     set(h, header::X_FRAME_OPTIONS, "DENY");
     set(h, header::REFERRER_POLICY, "no-referrer");
-    set(h, header::CACHE_CONTROL, "no-store");
+    if !h.contains_key(header::CACHE_CONTROL) {
+        set(h, header::CACHE_CONTROL, "no-store");
+    }
     resp
 }
 
@@ -706,6 +708,7 @@ mod tests {
         let (base, cancel) = serve(Storage::open_in_memory().await.unwrap()).await;
         let js = get_with(&format!("{base}/static/htmx.min.js"), None).await;
         assert_eq!(js.status(), 200);
+        assert_eq!(js.headers()["cache-control"], "public, max-age=86400");
         assert_eq!(js.bytes().await.unwrap().as_ref(), HTMX_JS);
         let css = get_with(&format!("{base}/static/tlapix.css"), None).await;
         assert_eq!(css.status(), 200);
