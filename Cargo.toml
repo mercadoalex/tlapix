@@ -49,7 +49,7 @@ opentelemetry-otlp = { version = "0.17", features = ["metrics", "grpc-tonic"] }
 tonic = "0.12"
 
 # Web framework
-axum = "0.7"
+axum = "0.8"
 
 # Testing
 proptest = "1"
