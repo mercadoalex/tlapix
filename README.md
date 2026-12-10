@@ -123,6 +123,7 @@ Tlapix is the first system to combine all three at kernel speed.
 - **StatsD** for legacy monitoring infrastructure
 - **Webhooks** with retry and exponential backoff
 - **Audit Trail** with correlation IDs for end-to-end tracing
+- **Neutral titanops events** (CloudEvents JSON), 🟡 built and tested, off by default, not wired end to end until F3. See [Neutral events](docs/neutral-events.md)
 - **Built-in Web UI** (optional, for standalone deployments)
 
 ### 🛡️ Safety Guarantees

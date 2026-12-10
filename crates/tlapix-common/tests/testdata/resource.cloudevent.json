@@ -1,0 +1,36 @@
+{
+  "specversion": "1.0",
+  "id": "018f3c1e-7b2a-7c3d-9e4f-5a6b7c8d9e10",
+  "source": "/titanops/correlation",
+  "type": "io.titanops.event.v1",
+  "time": "2026-12-10T11:59:59.123456789Z",
+  "subject": "deployment/payments/api",
+  "datacontenttype": "application/json",
+  "data": {
+    "schema_version": 1,
+    "event_type": "correlation.incident.opened",
+    "severity": "critical",
+    "source": {
+      "module": "correlation"
+    },
+    "trust_level": "internal",
+    "subject": {
+      "namespace": "payments",
+      "resource_kind": "Deployment",
+      "resource_name": "api"
+    },
+    "evidence": [
+      {
+        "kind": "correlated_events",
+        "summary": "3 events from 2 modules",
+        "attributes": {
+          "count": "3",
+          "modules": "earthworm.quack"
+        }
+      }
+    ]
+  },
+  "severity": "critical",
+  "trustlevel": "internal",
+  "namespace": "payments"
+}

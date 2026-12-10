@@ -1,0 +1,52 @@
+{
+  "specversion": "1.0",
+  "id": "018f3c1e-7b2a-7c3d-9e4f-5a6b7c8d9e20",
+  "source": "/titanops/correlation",
+  "type": "io.titanops.event.v1",
+  "time": "2026-12-10T11:59:30Z",
+  "subject": "pod/payments/api-7d9f",
+  "datacontenttype": "application/json",
+  "data": {
+    "schema_version": 1,
+    "event_type": "correlation.incident.detected",
+    "severity": "critical",
+    "source": {
+      "module": "correlation"
+    },
+    "trust_level": "internal",
+    "subject": {
+      "namespace": "payments",
+      "node": "node-a",
+      "pod": "api-7d9f"
+    },
+    "evidence": [
+      {
+        "kind": "incident",
+        "summary": "heartbeat gap on node-a followed by a denied exec in pod api-7d9f",
+        "attributes": {
+          "confidence": "87",
+          "events_total": "2",
+          "modules": "earthworm,ebeecontrol"
+        }
+      },
+      {
+        "kind": "event_ref",
+        "attributes": {
+          "id": "018f3c1e-7b2a-7c3d-9e4f-5a6b7c8d9e0f"
+        }
+      },
+      {
+        "kind": "event_ref",
+        "attributes": {
+          "id": "7d9c1a52-3b64-4e0f-8a1d-2f5e6b7c8d90"
+        }
+      }
+    ],
+    "labels": {
+      "tier": "backend"
+    }
+  },
+  "severity": "critical",
+  "trustlevel": "internal",
+  "namespace": "payments"
+}

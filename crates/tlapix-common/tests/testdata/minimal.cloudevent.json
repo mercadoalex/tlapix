@@ -1,0 +1,24 @@
+{
+  "specversion": "1.0",
+  "id": "7d9c1a52-3b64-4e0f-8a1d-2f5e6b7c8d90",
+  "source": "/titanops/tlapix",
+  "type": "io.titanops.event.v1",
+  "time": "2026-12-10T12:00:00Z",
+  "subject": "namespace/default",
+  "datacontenttype": "application/json",
+  "data": {
+    "schema_version": 1,
+    "event_type": "tlapix.anomaly.detected",
+    "severity": "informational",
+    "source": {
+      "module": "tlapix"
+    },
+    "trust_level": "unauthenticated",
+    "subject": {
+      "namespace": "default"
+    }
+  },
+  "severity": "informational",
+  "trustlevel": "unauthenticated",
+  "namespace": "default"
+}

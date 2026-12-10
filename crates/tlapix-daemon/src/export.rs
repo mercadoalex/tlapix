@@ -14,6 +14,8 @@ use tracing::warn;
 use tlapix_common::config::{ObservabilityConfig, WebhookConfig};
 
 use crate::metrics::MetricsService;
+use crate::neutral_emit::NeutralPipeline;
+use crate::neutral_map::ActionOutput;
 use crate::prometheus::PrometheusMetrics;
 use crate::statsd::{MetricCounters, StatsdExporter};
 use crate::webhooks::{WebhookDispatcher, WebhookEvent};
@@ -84,6 +86,8 @@ pub struct ExportService {
     webhooks: Option<WebhookDispatcher>,
     /// Per-channel health status
     health: Arc<tokio::sync::RwLock<ChannelStatus>>,
+    /// Neutral titanops event pipeline. `None` (the default) means nothing is emitted.
+    neutral: Option<NeutralPipeline>,
 }
 
 impl ExportService {
@@ -155,7 +159,20 @@ impl ExportService {
             statsd_counters,
             webhooks,
             health: Arc::new(tokio::sync::RwLock::new(health)),
+            neutral: None,
         })
+    }
+
+    /// Attach the neutral event pipeline. A disabled pipeline is not stored, so the
+    /// default deployment behaves exactly as before.
+    pub fn with_neutral(mut self, pipeline: NeutralPipeline) -> Self {
+        self.neutral = pipeline.is_enabled().then_some(pipeline);
+        self
+    }
+
+    /// The neutral event pipeline, if one is enabled.
+    pub fn neutral(&self) -> Option<&NeutralPipeline> {
+        self.neutral.as_ref()
     }
 
     /// Record an event across all configured export channels.
@@ -189,6 +206,9 @@ impl ExportService {
             }
         }
 
+        // Neutral titanops event (off by default, see neutral_emit)
+        self.record_neutral(event);
+
         // Channel 4: Webhooks (async dispatch, independent of other channels)
         if let Some(ref webhooks) = self.webhooks {
             // Only dispatch webhooks for action events
@@ -210,6 +230,18 @@ impl ExportService {
                     let mut h = self.health.write().await;
                     h.webhooks = ChannelHealth::Degraded;
                 }
+            }
+        }
+    }
+
+    /// Hand an action event to the neutral pipeline. Never blocks, never fails the caller.
+    fn record_neutral(&self, event: &ExportEvent) {
+        if let Some(neutral) = &self.neutral {
+            if matches!(
+                event.metric_name,
+                MetricName::ActionsExecuted | MetricName::ActionsFailed
+            ) {
+                neutral.publish_action(&ActionOutput::from(event));
             }
         }
     }

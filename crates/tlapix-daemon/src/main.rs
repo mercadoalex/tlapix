@@ -11,6 +11,8 @@ pub mod auth;
 pub mod export;
 pub mod health;
 pub mod metrics;
+pub mod neutral_emit;
+pub mod neutral_map;
 pub mod prometheus;
 pub mod statsd;
 pub mod web_ui;
@@ -386,6 +388,15 @@ async fn start_observability(
     // Initialize the export service
     let export_service = crate::export::ExportService::new(&obs_config, webhook_configs)
         .context("Failed to initialize export service")?;
+
+    // Neutral titanops events: disabled unless TITANOPS_EVENTS_MODE says otherwise.
+    // An unknown mode or an incomplete http setting fails startup (fail closed).
+    let neutral =
+        neutral_emit::pipeline_from_env().context("Neutral event emitter (TITANOPS_EVENTS_*)")?;
+    if neutral.is_enabled() {
+        info!("Neutral titanops event emitter is enabled (events are unauthenticated until F3.8)");
+    }
+    let export_service = export_service.with_neutral(neutral);
 
     // Start the Prometheus HTTP endpoint if configured. Authentication is resolved
     // here, before anything is spawned, so a misconfiguration fails startup.
