@@ -25,7 +25,7 @@ tokio = { version = "1", features = ["full"] }
 
 # eBPF userspace (Linux-only)
 aya = { version = "0.13", features = ["async_tokio"] }
-aya-log = "0.2"
+aya-log = "0.4"
 
 # NOTE: aya and aya-log are Linux-only. Crates using them must gate
 # the dependency with #[cfg(target_os = "linux")] or use target-specific deps.
